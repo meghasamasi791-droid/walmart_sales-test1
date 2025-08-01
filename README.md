@@ -72,12 +72,164 @@ Profitability: Insights into the most profitable product categories and location
 Customer Behavior: Trends in ratings, payment preferences, and peak shopping hours.
 Future Enhancements
 Possible extensions to this project:
+SQL Queries
+SELECT * FROM walmart ;
+-- Count the total number of transactions
+SELECT COUNT(*) FROM walmart;
+-- Count the number of distinct payment methods
+SELECT DISTINCT payment_method FROM walmart;
+-- Count the total number of transactions by payment method
+SELECT
+    payment_method,
+    COUNT(*) AS total_transactions
+FROM walmart
+GROUP BY payment_method;
+-- Count the number of distinct branches
+SELECT COUNT(DISTINCT branch) FROM walmart;
+-- Count the number of transactions by branch
+SELECT MAX(quantity) AS max_quantity FROM walmart;
+SELECT MIN(quantity) AS min_quantity FROM walmart; 
 
-Integration with a dashboard tool (e.g., Power BI or Tableau) for interactive visualization.
-Additional data sources to enhance analysis depth.
-Automation of the data pipeline for real-time data ingestion and analysis.
-License
-This project is licensed under the MIT License.
+--Business problems
+-- 1. Find different payment method and number of transaction,number of qty sold?
+SELECT
+    payment_method,
+    COUNT(*) AS total_transactions,
+    SUM(quantity) AS total_quantity_sold
+FROM walmart
+GROUP BY payment_method;
+
+-- 2.Identify the highest -rated category in each branch ,displaying the branch ,category, average rating.
+WITH avg_ratings AS (
+    SELECT
+        branch,
+        category,
+        AVG(rating) AS average_rating
+    FROM walmart
+    GROUP BY branch, category
+)
+SELECT
+    branch,
+    category,
+    average_rating,
+    RANK() OVER (PARTITION BY branch ORDER BY average_rating DESC) AS rating_rank
+FROM avg_ratings
+ORDER BY branch, rating_rank;
+
+--3. Identify the busiest day for each branch based on the number of transaction .
+WITH daily_transactions AS (
+    SELECT
+        branch,
+        TO_DATE(date, 'DD/MM/YY') AS transaction_day,
+        COUNT(*) AS total_transactions
+    FROM walmart
+    GROUP BY branch, TO_DATE(date, 'DD/MM/YY')
+)
+SELECT
+    branch,
+    transaction_day,
+    total_transactions,
+    RANK() OVER (PARTITION BY branch ORDER BY total_transactions DESC) AS transaction_rank
+FROM daily_transactions
+ORDER BY branch, transaction_rank;
+
+-- 4. Calculate the total quantity of item sold per payment method .list payment method and total quantity .
+SELECT
+    payment_method,
+    SUM(quantity) AS total_quantity_sold
+FROM walmart
+GROUP BY payment_method;
+
+--5. Determine the average ,minimum and maximum rating of products for each city .
+----list the city ,average rating ,minimum rating and maximum rating .
+SELECT
+    city,
+    category,
+    AVG(rating) AS average_rating,
+    MIN(rating) AS minimum_rating,
+    MAX(rating) AS maximum_rating
+FROM walmart
+GROUP BY city, category;
+
+-- 6. Calculate the total profit for each category by considering total profit as (unit price  * quantity * profit margin).list category and total profit ,ordered from highest to lowest profit .
+SELECT
+    category,
+    SUM(unit_price * quantity * profit_margin) AS total_profit
+FROM walmart
+GROUP BY category
+ORDER BY total_profit DESC;
+
+--7. Determine the most common payment method for each branch .Display branch and each preferred payment method .
+WITH payment_counts AS (
+    SELECT
+        branch,
+        payment_method,
+        COUNT(*) AS transaction_count
+    FROM walmart
+    GROUP BY branch, payment_method
+),
+ranked_payments AS (
+    SELECT
+        branch,
+        payment_method,
+        transaction_count,
+        ROW_NUMBER() OVER (PARTITION BY branch ORDER BY transaction_count DESC) AS rn
+    FROM payment_counts
+)
+SELECT
+    branch,
+    payment_method,
+    transaction_count
+FROM ranked_payments
+WHERE rn = 1;
+
+-- 8.Categories sales into 3 group  MORNING ,AFTERNOON AND EVENING based on the time of transaction .Display category and total sales for each group .
+--Find out which of the shift and number of invoices .
+WITH sales_shifts AS (
+    SELECT
+        category,
+        SUM(CASE
+            WHEN CAST(time AS TIME) BETWEEN TIME '06:00:00' AND TIME '11:59:59' THEN total
+            ELSE 0
+        END) AS morning_sales,
+        SUM(CASE
+            WHEN CAST(time AS TIME) BETWEEN TIME '12:00:00' AND TIME '17:59:59' THEN total
+            ELSE 0
+        END) AS afternoon_sales,
+        SUM(CASE
+            WHEN CAST(time AS TIME) BETWEEN TIME '18:00:00' AND TIME '23:59:59' THEN total
+            ELSE 0
+        END) AS evening_sales
+    FROM walmart
+    GROUP BY category
+)
+SELECT
+    category,
+    morning_sales,
+    afternoon_sales,
+    evening_sales
+FROM sales_shifts;
+
+-- 9. Identify 5 branches with the highest decrease ratio in
+-- revenue compare to last year(current year 2023and last year 2022).
+WITH yearly_revenue AS (
+    SELECT
+        branch,
+        EXTRACT(YEAR FROM TO_DATE(date, 'DD/MM/YY')) AS year,
+        SUM(unit_price * quantity) AS total_revenue
+    FROM walmart
+    GROUP BY branch, EXTRACT(YEAR FROM TO_DATE(date, 'DD/MM/YY'))
+) AS yearly_revenue
+SELECT
+    current.branch,
+    (current.total_revenue - COALESCE(previous.total_revenue, 0)) / NULLIF(previous.total_revenue, 0) AS decrease_ratio
+FROM yearly_revenue current
+LEFT JOIN yearly_revenue previous ON current.branch = previous.branch AND previous.year = 2022
+WHERE current.year = 2023
+ORDER BY decrease_ratio DESC
+LIMIT 5;
+
+
 
 Acknowledgments
 Data Source: Kaggle’s Walmart Sales Dataset
